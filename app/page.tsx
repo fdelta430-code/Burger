@@ -129,14 +129,17 @@ export default function Home() {
     () => data?.deliveries.reduce((sum, delivery) => sum + Number(delivery.price), 0) || 0,
     [data]
   );
-  const driverStats = useMemo(() => activeDrivers.map((driver) => {
-    const rows = data?.deliveries.filter((delivery) => delivery.driver_id === driver.id) || [];
-    return {
-      ...driver,
-      count: rows.length,
-      total: rows.reduce((sum, delivery) => sum + Number(delivery.price), 0),
-    };
-  }).sort((a, b) => b.total - a.total), [activeDrivers, data]);
+  const driverStats = useMemo(() => (data?.drivers || [])
+    .map((driver) => {
+      const rows = data?.deliveries.filter((delivery) => delivery.driver_id === driver.id) || [];
+      return {
+        ...driver,
+        count: rows.length,
+        total: rows.reduce((sum, delivery) => sum + Number(delivery.price), 0),
+      };
+    })
+    .filter((driver) => driver.is_active || driver.count > 0)
+    .sort((a, b) => b.total - a.total), [data]);
 
   async function addDelivery() {
     if (!driverId || !city) return;
