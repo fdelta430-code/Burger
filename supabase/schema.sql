@@ -33,10 +33,17 @@ insert into public.app_settings (city, price) values
   ('Arraba', 20)
 on conflict (city) do nothing;
 
--- Only the Next.js server uses the service-role key. Never expose it in client code.
+-- Keep RLS enabled. The server-side service role bypasses RLS, while browser roles
+-- receive no grants or policies.
 alter table public.drivers enable row level security;
 alter table public.app_settings enable row level security;
 alter table public.deliveries enable row level security;
 
--- No anon/authenticated policies are added intentionally. The server-side service role
--- bypasses RLS; access is guarded by signed, HTTP-only PIN sessions in Next.js API routes.
+-- Explicit grants are required on projects that do not automatically expose new tables.
+-- The Next.js server uses the Supabase Secret API key, which maps to service_role.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on table
+  public.drivers,
+  public.deliveries,
+  public.app_settings
+to service_role;
