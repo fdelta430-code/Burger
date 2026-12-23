@@ -30,14 +30,14 @@ This creates the `drivers`, `deliveries`, and `app_settings` tables and seeds th
 | Variable | Value |
 | --- | --- |
 | `SUPABASE_URL` | Supabase Project URL |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase secret/service-role key |
+| `SUPABASE_SECRET_KEY` | Supabase Secret API key (server-only). Older projects may use `SUPABASE_SERVICE_ROLE_KEY`. |
 | `DRIVER_PIN` | A private PIN shared with delivery drivers |
 | `ADMIN_PIN` | A different private PIN for the owner |
 | `SESSION_SECRET` | A random secret of at least 32 characters |
 
 5. Click **Deploy**.
 
-Do not add `NEXT_PUBLIC_` to the Supabase service-role key. It must remain server-only. Never commit real credentials or PINs to GitHub.
+Do not add `NEXT_PUBLIC_` to the Supabase secret/service-role key. It must remain server-only. Never commit real credentials or PINs to GitHub.
 
 ## 3. First use
 
