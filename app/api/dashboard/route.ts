@@ -48,7 +48,7 @@ export async function GET(request: Request) {
   const [driversResult, deliveriesResult, settingsResult] = await Promise.all([
     db.from("drivers").select("id,name,is_active,created_at").order("name"),
     db.from("deliveries")
-      .select("id,driver_id,city,price,delivered_at,created_at,drivers(name)")
+      .select("id,driver_id,city,price,tip,delivered_at,created_at,drivers(name)")
       .gte("delivered_at", bounds.start)
       .lt("delivered_at", bounds.end)
       .order("delivered_at", { ascending: false }),
