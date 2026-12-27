@@ -4,11 +4,12 @@ A small, mobile-first delivery tracker for a burger restaurant. It records deliv
 
 ## Features
 
-- Add a delivery by selecting a driver and destination city.
+- Add a delivery by selecting a driver and destination city, with an optional whole-shekel tip.
+- Add or edit a tip later from delivery history.
 - City prices are loaded from Supabase. Initial prices: Deir Hanna = 25 ₪ and Arraba = 20 ₪.
-- Daily delivery count and total amount.
-- Totals per driver.
-- Delivery history with time, driver, city, and price.
+- Dashboard separates delivery fees, tips, and combined earnings.
+- Daily delivery count and totals per driver, including tips.
+- Delivery history with time, driver, city, fee, tip, and combined total.
 - Owner-only deletion of incorrect delivery records.
 - Owner settings to add, rename, activate, or deactivate drivers and update city prices.
 - Deactivated drivers remain in historical records.
@@ -20,7 +21,13 @@ In Supabase, open **SQL Editor → New query**. Copy the full contents of `supab
 
 This creates the `drivers`, `deliveries`, and `app_settings` tables and seeds the two initial city prices.
 
-## 2. Deploy on Vercel (no local setup required)
+## 2. Add tips to an existing database
+
+If the database tables were already created, run **only once** the contents of `supabase/add_tips_column.sql` in Supabase SQL Editor. Existing deliveries receive a tip of 0 ₪ and remain unchanged otherwise.
+
+For a brand-new database, the `tip` column is already included in `supabase/schema.sql`.
+
+## 3. Deploy on Vercel (no local setup required)
 
 1. In Vercel, choose **Add New → Project**.
 2. Import the GitHub repository `fdelta430-code/Burger`.
@@ -39,7 +46,7 @@ This creates the `drivers`, `deliveries`, and `app_settings` tables and seeds th
 
 Do not add `NEXT_PUBLIC_` to the Supabase secret/service-role key. It must remain server-only. Never commit real credentials or PINs to GitHub.
 
-## 3. First use
+## 4. First use
 
 1. Open the deployed website.
 2. Sign in using the `ADMIN_PIN`.
