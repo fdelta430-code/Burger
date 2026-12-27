@@ -17,7 +17,37 @@ type Delivery = {
   drivers?: { name: string } | null;
 };
 type City = { city: string; price: number };
-type DashboardData = { drivers: Driver[]; deliveries: Delivery[]; cities: City[]; date: string };
+type WorkShift = {
+  id: string;
+  driver_id: string;
+  started_at: string;
+  ended_at: string | null;
+  drivers?: { name: string } | null;
+};
+type DashboardData = {
+  drivers: Driver[];
+  deliveries: Delivery[];
+  cities: City[];
+  shifts: WorkShift[];
+  activeShifts: WorkShift[];
+  shiftSchemaMissing?: boolean;
+  date: string;
+};
+
+function displayTime(value: string) {
+  return new Date(value).toLocaleTimeString("en-GB", {
+    timeZone: "Asia/Jerusalem",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function durationText(start: string, end: string) {
+  const minutes = Math.max(0, Math.floor((new Date(end).getTime() - new Date(start).getTime()) / 60000));
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+  return hours > 0 ? `${hours}h ${remainder}m` : `${remainder}m`;
+}
 
 function localDate() {
   const date = new Date();
@@ -96,6 +126,7 @@ export default function Home() {
   const [editingTipId, setEditingTipId] = useState<string | null>(null);
   const [tipDraft, setTipDraft] = useState("0");
   const [busy, setBusy] = useState(false);
+  const [shiftBusy, setShiftBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
@@ -129,6 +160,8 @@ export default function Home() {
   useEffect(() => { void load(date); }, [load, date]);
 
   const activeDrivers = data?.drivers.filter((driver) => driver.is_active) || [];
+  const selectedDriver = activeDrivers.find((driver) => driver.id === driverId);
+  const selectedActiveShift = data?.activeShifts.find((shift) => shift.driver_id === driverId);
   const deliveryFees = useMemo(
     () => data?.deliveries.reduce((sum, delivery) => sum + Number(delivery.price), 0) || 0,
     [data]
@@ -169,6 +202,43 @@ export default function Home() {
       setError(caught instanceof Error ? caught.message : "Could not add delivery.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function startShift() {
+    if (!driverId) {
+      setError("Select a delivery person first.");
+      return;
+    }
+    setShiftBusy(true);
+    setNotice("");
+    setError("");
+    try {
+      await api("/api/shifts", {
+        method: "POST",
+        body: JSON.stringify({ driver_id: driverId }),
+      });
+      setNotice("Work shift started.");
+      await load(date);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not start shift.");
+    } finally {
+      setShiftBusy(false);
+    }
+  }
+
+  async function endShift(id: string) {
+    setShiftBusy(true);
+    setNotice("");
+    setError("");
+    try {
+      await api("/api/shifts/" + id, { method: "PATCH" });
+      setNotice("Work shift ended.");
+      await load(date);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not end shift.");
+    } finally {
+      setShiftBusy(false);
     }
   }
 
@@ -304,6 +374,39 @@ export default function Home() {
               <Plus size={19} />{busy ? "Adding…" : "Add delivery"}
             </button>
             {activeDrivers.length === 0 && <p className="subtle" style={{ marginTop: 12 }}>No active drivers yet. The owner can add drivers in Settings.</p>}
+
+            <div style={{ borderTop: "1px solid var(--line)", marginTop: 20, paddingTop: 17 }}>
+              <h3 className="card-title" style={{ marginBottom: 10 }}>
+                <Clock3 size={19} color="var(--wine)" />Work shift
+              </h3>
+              {!selectedDriver ? (
+                <p className="subtle">Select a delivery person above to start or finish their shift.</p>
+              ) : selectedActiveShift ? (
+                <>
+                  <div className="notice success" style={{ marginBottom: 12 }}>
+                    <strong>{selectedDriver.name}</strong> is currently on shift.
+                    <div style={{ marginTop: 4 }}>Started at {displayTime(selectedActiveShift.started_at)}</div>
+                  </div>
+                  <button className="primary-btn" style={{ background: "#8c2924" }} disabled={shiftBusy} onClick={() => void endShift(selectedActiveShift.id)}>
+                    {shiftBusy ? "Saving…" : "End shift"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="subtle" style={{ marginBottom: 12 }}>
+                    No active shift for <strong>{selectedDriver.name}</strong>.
+                  </p>
+                  <button className="primary-btn" style={{ background: "var(--green)" }} disabled={shiftBusy || Boolean(data?.shiftSchemaMissing)} onClick={() => void startShift()}>
+                    {shiftBusy ? "Saving…" : "Start shift"}
+                  </button>
+                </>
+              )}
+              {data?.shiftSchemaMissing && (
+                <div className="notice" style={{ marginTop: 10 }}>
+                  Work-shift database setup is not complete yet. Run the new SQL migration in Supabase, then refresh.
+                </div>
+              )}
+            </div>
           </section>
 
           <section>
@@ -324,6 +427,26 @@ export default function Home() {
                 <div className="stat-label"><Wallet size={15} style={{ verticalAlign: "middle", marginRight: 5 }} />Total earnings</div>
                 <div className="stat-value">{total.toLocaleString()} <small>₪</small></div>
               </div>
+            </div>
+
+            <div className="card section-card">
+              <h2 className="card-title"><Clock3 size={19} color="var(--wine)" />Currently on shift</h2>
+              {!data?.activeShifts.length ? (
+                <div className="empty">No one is currently on shift.</div>
+              ) : (
+                <div className="driver-list">
+                  {data.activeShifts.map((shift) => (
+                    <div className="driver-row" key={shift.id}>
+                      <div className="avatar">{(shift.drivers?.name || "D").slice(0, 1).toUpperCase()}</div>
+                      <div className="driver-info">
+                        <div className="driver-name">{shift.drivers?.name || "Driver"}</div>
+                        <div className="subtle">Started at {displayTime(shift.started_at)}</div>
+                      </div>
+                      <span className="city-tag">On shift</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="card section-card">
@@ -398,6 +521,29 @@ export default function Home() {
                         {(Number(delivery.price) + Number(delivery.tip || 0)).toLocaleString()} ₪
                       </td>
                       {role === "admin" && <td><button className="danger-btn" aria-label="Delete delivery" onClick={() => void deleteDelivery(delivery.id)}><Trash2 size={15} /></button></td>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+        <section className="card section-card" style={{ marginTop: 18 }}>
+          <h2 className="card-title"><Clock3 size={19} color="var(--wine)" />Work shift history</h2>
+          {!data?.shifts.length ? (
+            <div className="empty">No shifts started on this date.</div>
+          ) : (
+            <div className="table-wrap">
+              <table style={{ minWidth: 560 }}>
+                <thead><tr><th>Driver</th><th>Start</th><th>Finish</th><th>Duration</th><th>Status</th></tr></thead>
+                <tbody>
+                  {data.shifts.map((shift) => (
+                    <tr key={shift.id}>
+                      <td>{shift.drivers?.name || data.drivers.find((driver) => driver.id === shift.driver_id)?.name || "—"}</td>
+                      <td>{displayTime(shift.started_at)}</td>
+                      <td>{shift.ended_at ? displayTime(shift.ended_at) : "—"}</td>
+                      <td>{durationText(shift.started_at, shift.ended_at || new Date().toISOString())}</td>
+                      <td>{shift.ended_at ? <span className="city-tag">Finished</span> : <span className="city-tag">In progress</span>}</td>
                     </tr>
                   ))}
                 </tbody>
