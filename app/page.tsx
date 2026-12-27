@@ -12,6 +12,7 @@ type Delivery = {
   driver_id: string;
   city: string;
   price: number;
+  tip: number;
   delivered_at: string;
   drivers?: { name: string } | null;
 };
@@ -91,6 +92,9 @@ export default function Home() {
   const [date, setDate] = useState(localDate());
   const [driverId, setDriverId] = useState("");
   const [city, setCity] = useState("");
+  const [tip, setTip] = useState("0");
+  const [editingTipId, setEditingTipId] = useState<string | null>(null);
+  const [tipDraft, setTipDraft] = useState("0");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -125,17 +129,24 @@ export default function Home() {
   useEffect(() => { void load(date); }, [load, date]);
 
   const activeDrivers = data?.drivers.filter((driver) => driver.is_active) || [];
-  const total = useMemo(
+  const deliveryFees = useMemo(
     () => data?.deliveries.reduce((sum, delivery) => sum + Number(delivery.price), 0) || 0,
     [data]
   );
+  const totalTips = useMemo(
+    () => data?.deliveries.reduce((sum, delivery) => sum + Number(delivery.tip || 0), 0) || 0,
+    [data]
+  );
+  const total = deliveryFees + totalTips;
   const driverStats = useMemo(() => (data?.drivers || [])
     .map((driver) => {
       const rows = data?.deliveries.filter((delivery) => delivery.driver_id === driver.id) || [];
       return {
         ...driver,
         count: rows.length,
-        total: rows.reduce((sum, delivery) => sum + Number(delivery.price), 0),
+        fees: rows.reduce((sum, delivery) => sum + Number(delivery.price), 0),
+        tips: rows.reduce((sum, delivery) => sum + Number(delivery.tip || 0), 0),
+        total: rows.reduce((sum, delivery) => sum + Number(delivery.price) + Number(delivery.tip || 0), 0),
       };
     })
     .filter((driver) => driver.is_active || driver.count > 0)
@@ -149,14 +160,37 @@ export default function Home() {
     try {
       await api("/api/deliveries", {
         method: "POST",
-        body: JSON.stringify({ driver_id: driverId, city }),
+        body: JSON.stringify({ driver_id: driverId, city, tip: Number(tip || 0) }),
       });
+      setTip("0");
       setNotice("Delivery added successfully!");
       await load(date);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not add delivery.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function saveTip(id: string) {
+    const value = Number(tipDraft);
+    if (!Number.isSafeInteger(value) || value < 0) {
+      setError("Tip must be a whole number of 0 or more.");
+      return;
+    }
+
+    setNotice("");
+    setError("");
+    try {
+      await api("/api/deliveries/" + id, {
+        method: "PATCH",
+        body: JSON.stringify({ tip: value }),
+      });
+      setEditingTipId(null);
+      setNotice("Tip saved.");
+      await load(date);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not save tip.");
     }
   }
 
@@ -249,7 +283,24 @@ export default function Home() {
               </div>
             </div>
 
-            <button className="primary-btn" onClick={() => void addDelivery()} disabled={busy || !driverId || !city || activeDrivers.length === 0}>
+            <div className="field-group">
+              <label className="field-label" htmlFor="delivery-tip">Tip (optional, ₪)</label>
+              <input
+                id="delivery-tip"
+                className="field"
+                type="number"
+                inputMode="numeric"
+                min="0"
+                step="1"
+                pattern="[0-9]*"
+                placeholder="0"
+                value={tip}
+                onChange={(event) => setTip(event.target.value)}
+              />
+              <p className="subtle">Enter a whole-shekel tip now, or leave 0 and add it later.</p>
+            </div>
+
+            <button className="primary-btn" onClick={() => void addDelivery()} disabled={busy || !driverId || !city || activeDrivers.length === 0 || !Number.isSafeInteger(Number(tip || 0)) || Number(tip || 0) < 0}>
               <Plus size={19} />{busy ? "Adding…" : "Add delivery"}
             </button>
             {activeDrivers.length === 0 && <p className="subtle" style={{ marginTop: 12 }}>No active drivers yet. The owner can add drivers in Settings.</p>}
@@ -262,12 +313,16 @@ export default function Home() {
                 <div className="stat-value">{data?.deliveries.length || 0}</div>
               </div>
               <div className="stat-card">
-                <div className="stat-label"><Wallet size={15} style={{ verticalAlign: "middle", marginRight: 5 }} />Total amount</div>
-                <div className="stat-value">{total.toLocaleString()} <small>₪</small></div>
+                <div className="stat-label">Delivery fees</div>
+                <div className="stat-value">{deliveryFees.toLocaleString()} <small>₪</small></div>
               </div>
               <div className="stat-card">
-                <div className="stat-label"><Users size={15} style={{ verticalAlign: "middle", marginRight: 5 }} />Drivers</div>
-                <div className="stat-value">{activeDrivers.length}</div>
+                <div className="stat-label">Tips</div>
+                <div className="stat-value">{totalTips.toLocaleString()} <small>₪</small></div>
+              </div>
+              <div className="stat-card">
+                <div className="stat-label"><Wallet size={15} style={{ verticalAlign: "middle", marginRight: 5 }} />Total earnings</div>
+                <div className="stat-value">{total.toLocaleString()} <small>₪</small></div>
               </div>
             </div>
 
@@ -280,7 +335,9 @@ export default function Home() {
                       <div className="avatar">{driver.name.slice(0, 1).toUpperCase()}</div>
                       <div className="driver-info">
                         <div className="driver-name">{driver.name}</div>
-                        <div className="subtle">{driver.count} {driver.count === 1 ? "delivery" : "deliveries"}</div>
+                        <div className="subtle">
+                          {driver.count} {driver.count === 1 ? "delivery" : "deliveries"} · fees {driver.fees.toLocaleString()} ₪ + tips {driver.tips.toLocaleString()} ₪
+                        </div>
                       </div>
                       <div className="driver-total">{driver.total.toLocaleString()} ₪</div>
                     </div>
@@ -299,14 +356,47 @@ export default function Home() {
           {!data?.deliveries.length ? <div className="empty">No deliveries for this date. Add the first one above.</div> : (
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Time</th><th>Delivery person</th><th>City</th><th>Price</th>{role === "admin" && <th />}</tr></thead>
+                <thead><tr><th>Time</th><th>Delivery person</th><th>City</th><th>Delivery fee</th><th>Tip</th><th>Total</th>{role === "admin" && <th />}</tr></thead>
                 <tbody>
                   {data.deliveries.map((delivery) => (
                     <tr key={delivery.id}>
                       <td>{new Date(delivery.delivered_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</td>
                       <td>{delivery.drivers?.name || data.drivers.find((driver) => driver.id === delivery.driver_id)?.name || "—"}</td>
                       <td><span className="city-tag">{delivery.city}</span></td>
-                      <td style={{ fontWeight: 900 }}>{Number(delivery.price).toLocaleString()} ₪</td>
+                      <td style={{ fontWeight: 800 }}>{Number(delivery.price).toLocaleString()} ₪</td>
+                      <td>
+                        {editingTipId === delivery.id ? (
+                          <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                            <input
+                              aria-label="Tip amount in whole shekels"
+                              className="field"
+                              style={{ width: 76, minHeight: 36, padding: "6px 8px" }}
+                              type="number"
+                              inputMode="numeric"
+                              min="0"
+                              step="1"
+                              value={tipDraft}
+                              onChange={(event) => setTipDraft(event.target.value)}
+                            />
+                            <button className="secondary-btn" style={{ padding: "8px 9px" }} onClick={() => void saveTip(delivery.id)}>Save</button>
+                            <button className="secondary-btn" style={{ padding: "8px 9px" }} onClick={() => setEditingTipId(null)}>Cancel</button>
+                          </div>
+                        ) : (
+                          <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+                            <strong>{Number(delivery.tip || 0).toLocaleString()} ₪</strong>
+                            <button
+                              className="secondary-btn"
+                              style={{ padding: "7px 9px", fontSize: 11 }}
+                              onClick={() => { setEditingTipId(delivery.id); setTipDraft(String(delivery.tip || 0)); }}
+                            >
+                              {Number(delivery.tip || 0) > 0 ? "Edit tip" : "Add tip"}
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                      <td style={{ fontWeight: 900, color: "var(--green)" }}>
+                        {(Number(delivery.price) + Number(delivery.tip || 0)).toLocaleString()} ₪
+                      </td>
                       {role === "admin" && <td><button className="danger-btn" aria-label="Delete delivery" onClick={() => void deleteDelivery(delivery.id)}><Trash2 size={15} /></button></td>}
                     </tr>
                   ))}
