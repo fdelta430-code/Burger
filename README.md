@@ -27,7 +27,13 @@ If the database tables were already created, run **only once** the contents of `
 
 For a brand-new database, the `tip` column is already included in `supabase/schema.sql`.
 
-## 3. Deploy on Vercel (no local setup required)
+## 3. Add employee work shifts to an existing database
+
+Run **once** the contents of `supabase/add_work_shifts.sql` in Supabase SQL Editor. This safely creates the new `work_shifts` table, stores shift start and finish timestamps, and prevents more than one open shift per driver. It does not delete or alter delivery history.
+
+The dashboard lets a user select a driver, start their shift, and finish it later. Shift history is available by selected date, with duration calculated from the saved timestamps.
+
+## 4. Deploy on Vercel (no local setup required)
 
 1. In Vercel, choose **Add New → Project**.
 2. Import the GitHub repository `fdelta430-code/Burger`.
@@ -46,7 +52,7 @@ For a brand-new database, the `tip` column is already included in `supabase/sche
 
 Do not add `NEXT_PUBLIC_` to the Supabase secret/service-role key. It must remain server-only. Never commit real credentials or PINs to GitHub.
 
-## 4. First use
+## 5. First use
 
 1. Open the deployed website.
 2. Sign in using the `ADMIN_PIN`.
