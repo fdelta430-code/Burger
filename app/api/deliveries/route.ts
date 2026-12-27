@@ -8,6 +8,11 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   if (!body?.driver_id || !body?.city) return error("Choose a driver and a city.");
 
+  const tip = body.tip === undefined || body.tip === null || body.tip === "" ? 0 : Number(body.tip);
+  if (!Number.isSafeInteger(tip) || tip < 0 || tip > 10000) {
+    return error("Tip must be a whole number between 0 and 10,000 ₪.");
+  }
+
   const db = getSupabase();
   const [driver, city] = await Promise.all([
     db.from("drivers").select("id").eq("id", body.driver_id).eq("is_active", true).single(),
@@ -20,7 +25,8 @@ export async function POST(request: Request) {
     driver_id: body.driver_id,
     city: city.data.city,
     price: city.data.price,
-  }).select("id,driver_id,city,price,delivered_at,created_at").single();
+    tip,
+  }).select("id,driver_id,city,price,tip,delivered_at,created_at").single();
 
   if (insertError) return error(insertError.message, 500);
   return NextResponse.json({ delivery: data }, { status: 201 });
