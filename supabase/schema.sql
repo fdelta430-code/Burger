@@ -19,6 +19,7 @@ create table if not exists public.deliveries (
   driver_id uuid not null references public.drivers(id) on delete restrict,
   city text not null,
   price numeric(10,2) not null check (price >= 0),
+  tip integer not null default 0 check (tip >= 0),
   delivered_at timestamptz not null default now(),
   created_at timestamptz not null default now()
 );
