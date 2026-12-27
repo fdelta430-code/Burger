@@ -45,7 +45,7 @@ export async function GET(request: Request) {
   }
 
   const db = getSupabase();
-  const [driversResult, deliveriesResult, settingsResult] = await Promise.all([
+  const [driversResult, deliveriesResult, settingsResult, shiftsResult, activeShiftsResult] = await Promise.all([
     db.from("drivers").select("id,name,is_active,created_at").order("name"),
     db.from("deliveries")
       .select("id,driver_id,city,price,tip,delivered_at,created_at,drivers(name)")
@@ -53,15 +53,37 @@ export async function GET(request: Request) {
       .lt("delivered_at", bounds.end)
       .order("delivered_at", { ascending: false }),
     db.from("app_settings").select("city,price").order("city"),
+    db.from("work_shifts")
+      .select("id,driver_id,started_at,ended_at,drivers(name)")
+      .gte("started_at", bounds.start)
+      .lt("started_at", bounds.end)
+      .order("started_at", { ascending: false }),
+    db.from("work_shifts")
+      .select("id,driver_id,started_at,ended_at,drivers(name)")
+      .is("ended_at", null)
+      .order("started_at", { ascending: false }),
   ]);
 
   const failure = driversResult.error || deliveriesResult.error || settingsResult.error;
   if (failure) return error(failure.message, 500);
 
+  const shiftErrors = [shiftsResult.error, activeShiftsResult.error].filter(Boolean);
+  const shiftSchemaMissing = shiftErrors.some((item: any) =>
+    item.code === "PGRST205" ||
+    item.code === "42P01" ||
+    (typeof item.message === "string" && item.message.toLowerCase().includes("work_shifts"))
+  );
+  if (shiftErrors.length && !shiftSchemaMissing) {
+    return error(shiftErrors[0]?.message || "Could not load work shifts.", 500);
+  }
+
   return NextResponse.json({
     drivers: driversResult.data,
     deliveries: deliveriesResult.data,
     cities: settingsResult.data,
+    shifts: shiftSchemaMissing ? [] : shiftsResult.data,
+    activeShifts: shiftSchemaMissing ? [] : activeShiftsResult.data,
+    shiftSchemaMissing,
     date,
   });
 }
